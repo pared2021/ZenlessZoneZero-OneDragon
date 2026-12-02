@@ -174,6 +174,28 @@ class CoffeeApp(ZApplication):
             ocr_result_list.append(ocr_result)
             mrl_list.append(mrl)
 
+        matched = self._match_coffee(to_choose_list, ocr_result_list)
+        if matched is None and self.node_retry_times >= self.node_max_retry_times:
+            # 列表滑动时可能暂时认不出汀曼特调，重试到最后一次仍没有才选保底咖啡
+            matched = self._match_coffee(self._get_fallback_coffee_to_choose(), ocr_result_list)
+
+        if matched is not None:
+            coffee_name, ocr_result = matched
+            mrl = mrl_list[ocr_result_list.index(ocr_result)]
+            self.chosen_coffee = self.ctx.compendium_service.name_2_coffee[coffee_name]
+            time.sleep(0.5)  # 暂停半秒以防点不到咖啡
+            self.ctx.controller.click(mrl.max.center + area.left_top + Point(0, -50))
+            return self.round_success(self.chosen_coffee.coffee_name, wait=0.5)
+
+        return self.round_retry(status='没找到目标咖啡', wait=1)
+
+    def _match_coffee(self, to_choose_list: list[str], ocr_result_list: list[str]) -> tuple[str, str] | None:
+        """
+        在 OCR 结果里按顺序查找候选咖啡
+        :param to_choose_list: 候选咖啡名，越靠前越优先
+        :param ocr_result_list: 咖啡列表区域的 OCR 文本
+        :return: 咖啡名和命中的 OCR 文本，未找到时为 None
+        """
         for lcs_percent in [0.8, 0.6, 0.4]:
             for coffee_name in to_choose_list:
                 results = difflib.get_close_matches(gt(coffee_name, 'game'), ocr_result_list, n=1)
@@ -194,13 +216,8 @@ class CoffeeApp(ZApplication):
                 if results[0].find('淡') > -1 and coffee_name.find('淡') == -1:
                     continue
 
-                mrl = mrl_list[ocr_result_list.index(results[0])]
-                self.chosen_coffee = self.ctx.compendium_service.name_2_coffee[coffee_name]
-                time.sleep(0.5)  # 暂停半秒以防点不到咖啡
-                self.ctx.controller.click(mrl.max.center + area.left_top + Point(0, -50))
-                return self.round_success(self.chosen_coffee.coffee_name, wait=0.5)
-
-        return self.round_retry(status='没找到目标咖啡', wait=1)
+                return coffee_name, results[0]
+        return None
 
     def _get_coffee_to_choose(self) -> list[str]:
         """获取候选咖啡，额外咖啡喝完后固定选择汀曼特调"""
@@ -214,6 +231,12 @@ class CoffeeApp(ZApplication):
         if tinman_coffee not in self.had_coffee_list:
             to_choose_list.append(tinman_coffee)
         return to_choose_list
+
+    def _get_fallback_coffee_to_choose(self) -> list[str]:
+        """获取保底咖啡，没有汀曼特调时改喝浓缩咖啡"""
+        if '浓缩咖啡' in self.had_coffee_list:
+            return []
+        return ['浓缩咖啡']
 
     @node_from(from_name='选择咖啡')
     @operation_node(name='点单')

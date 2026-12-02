@@ -132,6 +132,7 @@ class PythonService:
         command = [
             self.env_config.uv_path,
             'sync',
+            '--inexact',
             '--find-links',
             DEFAULT_WHEELS_DIR_PATH,
             '--default-index',
@@ -220,7 +221,7 @@ class PythonService:
 
         self._configure_uv_environment()
 
-        command = [self.env_config.uv_path, 'sync', '--check']
+        command = [self.env_config.uv_path, 'sync', '--inexact', '--check']
 
         if groups is not None:
             for group in groups:

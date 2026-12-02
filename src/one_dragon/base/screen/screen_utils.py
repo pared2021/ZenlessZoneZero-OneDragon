@@ -236,6 +236,7 @@ def find_and_click_area(
     area_name: str,
     crop_first: bool = True,
     center_x: bool = False,
+    exact_text_alias: str | None = None,
 ) -> OcrClickResultEnum:
     """
     在一个区域匹配成功后进行点击
@@ -247,6 +248,7 @@ def find_and_click_area(
         area_name: 区域名称
         crop_first: 在传入区域时 是否先裁剪再进行文本识别
         center_x: 模板区域点击时是否固定使用游戏中心点的 x 坐标
+        exact_text_alias: 本次点击可接受的另一种按钮文字，按游戏语言完整匹配
 
     Returns:
         OcrClickResultEnum: 点击结果
@@ -264,14 +266,23 @@ def find_and_click_area(
             crop_first=crop_first,
         )
 
+        target = gt(area.text, 'game')
+        match = None
         for ocr_result in ocr_result_list:
-            if str_utils.find_by_lcs(gt(area.text, 'game'), ocr_result.data, percent=area.lcs_percent):
-                if ctx.controller.click(ocr_result.center, pc_alt=area.pc_alt, gamepad_key=area.gamepad_key):
-                    return OcrClickResultEnum.OCR_CLICK_SUCCESS
-                else:
-                    return OcrClickResultEnum.OCR_CLICK_FAIL
-
-        return OcrClickResultEnum.OCR_CLICK_NOT_FOUND
+            if str_utils.find_by_lcs(target, ocr_result.data, percent=area.lcs_percent):
+                match = ocr_result
+                break
+        if match is None and exact_text_alias is not None:
+            alias = gt(exact_text_alias, 'game')
+            for ocr_result in ocr_result_list:
+                if ocr_result.data == alias:
+                    match = ocr_result
+                    break
+        if match is None:
+            return OcrClickResultEnum.OCR_CLICK_NOT_FOUND
+        if ctx.controller.click(match.center, pc_alt=area.pc_alt, gamepad_key=area.gamepad_key):
+            return OcrClickResultEnum.OCR_CLICK_SUCCESS
+        return OcrClickResultEnum.OCR_CLICK_FAIL
     elif area.is_template_area:
         rect = area.rect
 
